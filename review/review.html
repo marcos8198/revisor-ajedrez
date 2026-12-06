@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Revisión de partida · Revisor de ajedrez</title>
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" href="../icons/icon-192.png">
+  <link rel="apple-touch-icon" href="../icons/icon-192.png">
+  <meta name="theme-color" content="#3f7a55">
+  <link rel="stylesheet" href="../lib/cm-chessboard/assets/chessboard.css">
+  <link rel="stylesheet" href="../lib/cm-chessboard/assets/extensions/arrows/arrows.css">
+  <link rel="stylesheet" href="../lib/cm-chessboard/assets/extensions/markers/markers.css">
+  <link rel="stylesheet" href="review.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">♞</span> <span class="brand-name">Revisor de ajedrez</span></div>
+    <div class="top-actions">
+      <div class="voice" id="voice-box" hidden>
+        <button id="btn-voice" class="ghost" title="Leer en voz alta cada jugada (tecla V)">🔇 Voz</button>
+        <select id="voice-select" title="Voz" hidden></select>
+        <select id="voice-rate" title="Velocidad" hidden>
+          <option value="0.9">Lenta</option>
+          <option value="1.05">Normal</option>
+          <option value="1.25">Rápida</option>
+        </select>
+      </div>
+      <button id="btn-new" class="ghost" hidden>← Mis partidas</button>
+    </div>
+  </header>
+
+  <!-- Pantalla 1: pegar la partida -->
+  <section id="input-view" class="input-view">
+    <div class="card input-card mine-card" id="mine-card">
+      <div class="card-head">
+        <h1>Tus partidas</h1>
+        <button id="btn-change-user" class="link" hidden></button>
+      </div>
+      <form id="user-form" class="user-form" hidden>
+        <p class="muted">Escribe tu usuario de chess.com y verás aquí tus últimas partidas.</p>
+        <div class="user-row">
+          <input id="user-input" placeholder="Usuario de chess.com" autocomplete="off" required>
+          <button class="primary">Guardar</button>
+        </div>
+        <p id="user-error" class="error" hidden></p>
+      </form>
+      <div id="mine-list" hidden>
+        <p id="mine-status" class="muted"></p>
+        <ul id="mine-games" class="games"></ul>
+      </div>
+    </div>
+
+    <div class="card input-card">
+      <h1>O pega una partida</h1>
+      <p class="muted">El PGN o el enlace de cualquier partida de chess.com (<em>Compartir → Copiar</em>).</p>
+      <textarea id="pgn" spellcheck="false" placeholder='[White "..."]&#10;[Black "..."]&#10;&#10;1. e4 e5 2. Cf3 ...'></textarea>
+      <p id="input-error" class="error" hidden></p>
+      <div class="row">
+        <button id="btn-example" class="ghost">Probar con un ejemplo</button>
+        <button id="btn-analyze" class="primary">Analizar partida</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pantalla 2: revisión -->
+  <section id="review-view" class="review-view" hidden>
+    <div class="board-col">
+      <div class="who-banner" id="who" hidden></div>
+      <div class="player" id="player-top"></div>
+      <div class="board-area">
+        <div class="evalbar" id="evalbar">
+          <div class="evalbar-fill" id="evalbar-fill"></div>
+          <span class="evalbar-val" id="evalbar-val"></span>
+        </div>
+        <div class="board-wrap">
+          <div id="board"></div>
+          <div id="badges" class="badges"></div>
+        </div>
+      </div>
+      <div class="player" id="player-bottom"></div>
+      <nav class="controls">
+        <button data-nav="start" title="Inicio (Inicio)">⏮</button>
+        <button data-nav="prev" title="Anterior (←)">◀</button>
+        <button data-nav="next" title="Siguiente (→)">▶</button>
+        <button data-nav="end" title="Final (Fin)">⏭</button>
+        <button data-nav="flip" title="Girar tablero (F)">⇅</button>
+      </nav>
+    </div>
+
+    <aside class="panel">
+      <div class="card progress" id="progress">
+        <div class="progress-text"><span>Analizando con Stockfish…</span><span id="progress-num"></span></div>
+        <div class="progress-bar"><div id="progress-fill"></div></div>
+      </div>
+
+      <div class="card comment" id="comment"></div>
+
+      <div class="card moments" id="moments" hidden></div>
+
+      <div class="card summary" id="summary"></div>
+
+      <div class="card graph-card">
+        <div id="graph"></div>
+      </div>
+
+      <div class="card moves-card">
+        <div id="moves" class="moves"></div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- Informe de la partida (debajo del tablero) -->
+  <section id="report" class="report" hidden></section>
+
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="review.js"></script>
+</body>
+</html>

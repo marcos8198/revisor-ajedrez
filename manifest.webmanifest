@@ -1,0 +1,23 @@
+{
+  "name": "Revisor de ajedrez",
+  "short_name": "Revisor",
+  "description": "Revisión gratuita y local de tus partidas de chess.com con Stockfish.",
+  "lang": "es",
+  "id": "./",
+  "start_url": "./review/review.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1f1e1b",
+  "theme_color": "#3f7a55",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "share_target": {
+    "action": "./review/review.html",
+    "method": "GET",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  }
+}
