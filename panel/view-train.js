@@ -12,6 +12,8 @@ import {
   TOPICS, TOPIC_ORDER, DIFF_LABEL, difficultyFor, buildDailySet, buildTopicSet, grade, logAttempt,
   topicCounts, topicStats, streak, doneToday,
 } from "../src/training.js";
+import { withMoveHints } from "../src/movehints.js";
+import { moveSound, playSound, soundOn, setSound } from "../src/sounds.js";
 import { ico } from "./icons.js";
 import { $, esc, nf, pct, plural, shortDate, toast } from "./ui.js";
 
@@ -173,6 +175,7 @@ function renderSession(v, ctx) {
       <button class="btn ghost small" data-act="quit">${ico("back")} Salir</button>
       <div class="tr-dots" id="tr-dots" aria-label="Progreso"></div>
       <span class="muted small" id="tr-count"></span>
+      <button class="btn ghost small icon-only" data-act="sound" id="tr-sound"></button>
     </div>
     <div class="tr-main">
       <div class="tr-board-col"><div class="tr-board-wrap"><div id="tr-board"></div></div></div>
@@ -200,13 +203,25 @@ function renderSession(v, ctx) {
     if (!b || b.disabled) return;
     const act = b.dataset.act;
     if (act === "quit") return quit(ctx);
+    if (act === "sound") { setSound(!soundOn()); renderSoundBtn(); return playSound("move"); }
     if (act === "hint") return hint();
     if (act === "solution") return showSolution();
     if (act === "next") return next(ctx);
     if (act === "idea") return playIdea();
     if (act === "open") return ctx.openGame(T.set[T.k].gameId, T.set[T.k].ply);
   };
+  renderSoundBtn();
   if (my === token) loadPuzzle();
+}
+
+export function renderSoundBtn() {
+  const b = $("tr-sound");
+  if (!b) return;
+  const on = soundOn();
+  b.innerHTML = ico(on ? "sound" : "mute");
+  b.title = on ? "Sonido activado (pulsa para silenciar)" : "Sonido desactivado (pulsa para activarlo)";
+  b.setAttribute("aria-label", b.title);
+  b.setAttribute("aria-pressed", String(on));
 }
 
 function loadPuzzle() {
@@ -221,7 +236,7 @@ function loadPuzzle() {
   const go = () => {
     if (!board || T?.cur?.p !== p) return;
     board.setPosition(p.fen, false);
-    if (!T.cur.solved) board.enableMoveInput(onInput, orient);
+    if (!T.cur.solved) board.enableMoveInput(inputHandler, orient);
   };
   if (board.getOrientation() !== orient) board.setOrientation(orient).then(go); else go();
   renderDots();
@@ -308,6 +323,8 @@ function renderActions() {
   $("tr-actions").innerHTML = html;
 }
 
+const inputHandler = withMoveHints((e) => onInput(e), () => T?.cur?.fen);
+
 /** Jugada esperada en el paso actual. */
 const expected = () => T.cur.p.solution[T.cur.step];
 
@@ -334,6 +351,7 @@ async function attempt(mv, g) {
   const p = c.p;
   const exp = expected();
   const mate = g.isCheckmate();
+  moveSound(mv);
   let ok = uci === exp || (p.accept || []).includes(uci) || mate;
   let alt = ok && uci !== exp && !mate;
   if (!ok && p.source === "own" && c.step === 0) {
@@ -353,7 +371,7 @@ async function attempt(mv, g) {
       alt = ok;
     } catch { ok = false; }
     c.busy = false;
-    board.enableMoveInput(onInput, c.color === "w" ? COLOR.white : COLOR.black);
+    board.enableMoveInput(inputHandler, c.color === "w" ? COLOR.white : COLOR.black);
   }
   if (my !== token) return;
   const san = toEs(mv.san);
@@ -361,6 +379,7 @@ async function attempt(mv, g) {
     c.firstTry = false;
     board.removeMarkers();
     board.addMarker(MK.bad, mv.to);
+    later(() => { if (my === token) playSound("wrong"); }, 160);
     setMsg({ cls: "bad", html: p.source === "book" ? `<b>${esc(san)}</b> no es una jugada de libro. Prueba otra.` : `<b>${esc(san)}</b> no es la mejor. Inténtalo otra vez.` });
     renderActions();
     later(() => { if (my === token && !c.solved) { board.removeMarkers(); board.setPosition(c.fen, true); } }, 650);
@@ -380,6 +399,7 @@ async function attempt(mv, g) {
       : alt && p.source === "book" ? `¡Correcto! <b>${esc(san)}</b> es una jugada de libro.`
       : mate ? `¡Jaque mate! <b>${esc(san)}</b>.`
       : `¡Correcto! <b>${esc(san)}</b> es la mejor jugada.`;
+    later(() => { if (my === token) playSound("correct"); }, 180);
     return complete(text);
   }
   // Problema de varias jugadas: responde el rival.
@@ -396,6 +416,7 @@ async function attempt(mv, g) {
     c.step += 2;
     c.busy = false;
     board.setPosition(c.fen, true);
+    moveSound(r);
     board.removeMarkers();
     board.addMarker(MK.last, r.from);
     board.addMarker(MK.last, r.to);
@@ -443,6 +464,7 @@ function showSolution() {
     board.removeArrows();
     if (k === 0) board.addArrow(ARROW, m.from, m.to);
     board.setPosition(g.fen(), true);
+    moveSound(m);
     board.removeMarkers();
     board.addMarker(MK.last, m.from);
     board.addMarker(MK.last, m.to);
@@ -499,6 +521,7 @@ function playIdea() {
     sans.push(`${k === 0 && !white ? `${moveNo}… ` : num(moveNo, white)}${toEs(m.san)}`);
     if (!white) moveNo++;
     board.setPosition(g.fen(), true);
+    moveSound(m);
     board.removeMarkers();
     board.addMarker(MK.last, m.from);
     board.addMarker(MK.last, m.to);

@@ -1,4 +1,6 @@
 import { Chessboard, BORDER_TYPE, COLOR, INPUT_EVENT_TYPE } from "../lib/cm-chessboard/src/Chessboard.js";
+import { withMoveHints } from "../src/movehints.js";
+import { moveSound, playSound, soundOn, setSound } from "../src/sounds.js";
 import { Arrows } from "../lib/cm-chessboard/src/extensions/arrows/Arrows.js";
 import { Markers } from "../lib/cm-chessboard/src/extensions/markers/Markers.js";
 import { Chess } from "../lib/chess.js/chess.js";
@@ -117,6 +119,15 @@ function toggleVoice() {
   if (voiceSettings.enabled) speakCurrent(0);
 }
 $("btn-voice").onclick = toggleVoice;
+
+function renderSoundButton() {
+  const on = soundOn();
+  $("btn-sound").textContent = on ? "🔊 Sonido" : "🔇 Sonido";
+  $("btn-sound").classList.toggle("on", on);
+  $("btn-sound").setAttribute("aria-pressed", String(on));
+}
+$("btn-sound").onclick = () => { setSound(!soundOn()); renderSoundButton(); playSound("move"); };
+renderSoundButton();
 $("voice-select").onchange = (e) => { setVoiceSettings({ voice: e.target.value }); speakCurrent(0); };
 $("voice-rate").onchange = (e) => { setVoiceSettings({ rate: Number(e.target.value) }); speakCurrent(0); };
 
@@ -467,6 +478,7 @@ function goTo(i, animate = true) {
   const prev = state.cur;
   state.cur = Math.max(0, Math.min(n, i));
   if (state.cur !== prev) { state.ask = null; $("ask-input").value = ""; }
+  if (animate && Math.abs(state.cur - prev) === 1) moveSound(state.game.moves[Math.max(state.cur, prev) - 1]);
   renderPosition(animate);
   renderMoves();
   renderGraph();
@@ -842,7 +854,7 @@ function startTry() {
   board.removeMarkers();
   $("badges").innerHTML = "";
   renderEvalBar(state.evals[Math.max(0, i)]);
-  board.enableMoveInput(onTryInput, color === "w" ? COLOR.white : COLOR.black);
+  board.enableMoveInput(withMoveHints(onTryInput, () => state.trying?.fen), color === "w" ? COLOR.white : COLOR.black);
   renderAsk();
   scrollBoardIntoView();
 }
@@ -862,6 +874,7 @@ function onTryInput(event) {
     const g = new Chess(t.fen);
     let mv;
     try { mv = g.move({ from: event.squareFrom, to: event.squareTo, promotion: "q" }); } catch { return false; }
+    moveSound(mv);
     setTimeout(() => {
       const q = `¿Y si juego ${toEs(mv.san)}?`;
       $("ask-input").value = q;
@@ -917,6 +930,7 @@ function simShow(k, animate = true) {
   const step = s.steps[k - 1];
   const fen = step ? step.after : s.startFen;
   board.setPosition(fen, animate && Math.abs(k - s.k) === 1);
+  if (animate && Math.abs(k - s.k) === 1) moveSound(s.steps[Math.max(k, s.k) - 1]);
   s.k = k;
   board.removeArrows();
   board.removeMarkers();
@@ -985,7 +999,7 @@ function enterRetry(i) {
   $("badges").innerHTML = "";
   renderEvalBar(state.evals[i]);
   board.disableMoveInput();
-  board.enableMoveInput(onRetryInput, m.color === "w" ? COLOR.white : COLOR.black);
+  board.enableMoveInput(withMoveHints(onRetryInput, () => state.retry?.fen), m.color === "w" ? COLOR.white : COLOR.black);
   renderRetry();
   renderMoves();
   renderMoments();
@@ -1010,6 +1024,7 @@ function onRetryInput(event) {
     const g = new Chess(r.fen);
     let mv;
     try { mv = g.move({ from: event.squareFrom, to: event.squareTo, promotion: "q" }); } catch { return false; }
+    moveSound(mv);
     checkRetry(mv, g.fen());
     return true;
   }
@@ -1040,10 +1055,12 @@ async function checkRetry(mv, fenAfter) {
       ? `¡Correcto! ${toEs(mv.san)} es la mejor jugada.`
       : `¡Muy bien! ${toEs(mv.san)} también es una jugada excelente.` };
     board.disableMoveInput();
+    setTimeout(() => playSound("correct"), 180);
     board.addMarker(MK.best.from, mv.from);
     board.addMarker(MK.best.to, mv.to);
   } else {
     r.msg = { cls: "bad", text: `${toEs(mv.san)} no es la mejor. Inténtalo otra vez.` };
+    setTimeout(() => playSound("wrong"), 160);
     setTimeout(() => { if (state.retry === r && !r.solved) board.setPosition(r.fen, true); }, 700);
   }
   renderRetry();

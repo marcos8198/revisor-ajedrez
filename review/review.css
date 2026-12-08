@@ -53,7 +53,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: none;
   padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card);
   color: var(--text); font: inherit; max-width: 220px;
 }
-#btn-voice.on { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); }
+#btn-voice.on, #btn-sound.on { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); }
 
 /* ---------- Botones ---------- */
 .primary, .ghost {
@@ -559,3 +559,8 @@ textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transp
 .sim-controls button:hover { background: var(--hover); }
 .sim-controls .sim-play { max-width: 140px; flex: 2; background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; font-size: 13px; }
 @media (max-width: 600px) { .sim-bar { margin-left: 0; } }
+
+/* Jugadas posibles al coger una pieza */
+.cm-chessboard .markers .marker.mk-sel { fill: #e8d77a; opacity: .55; }
+.cm-chessboard .markers .marker.mk-dot { fill: #000; opacity: .22; pointer-events: none; }
+.cm-chessboard .markers .marker.mk-cap { fill: none; stroke: #000; stroke-width: 3.5; opacity: .22; pointer-events: none; }

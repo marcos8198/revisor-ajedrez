@@ -14,7 +14,8 @@ import { ico } from "./icons.js";
 import { $, esc, nf, pc, plural, ago, duration, gameRow, toast, seg, tcLabel, emptyState } from "./ui.js";
 import { renderStats } from "./view-stats.js";
 import { renderDiagnosis } from "./view-diagnosis.js";
-import { renderTraining, leaveTraining } from "./view-train.js";
+import { renderTraining, leaveTraining, renderSoundBtn } from "./view-train.js";
+import { soundOn, setSound, playSound } from "../src/sounds.js";
 
 const TABS = [
   { id: "inicio", label: "Inicio", icon: "home" },
@@ -186,6 +187,7 @@ $("btn-menu").onclick = (e) => {
       <button role="menuitem" data-m="sync">${ico("refresh")} Actualizar partidas</button>
       <a role="menuitem" href="../review/review.html?from=panel">${ico("board")} Revisar otra partida (PGN o enlace)</a>
       <button role="menuitem" data-m="user">${ico("user")} Cambiar de usuario</button>
+      <button role="menuitem" data-m="sound">${ico(soundOn() ? "sound" : "mute")} Sonido al mover: ${soundOn() ? "activado" : "desactivado"}</button>
       <div class="menu-sep"></div>
       <button role="menuitem" data-m="export">${ico("download")} Guardar copia de seguridad</button>
       <button role="menuitem" data-m="import">${ico("upload")} Cargar copia de seguridad</button>`;
@@ -205,6 +207,7 @@ $("menu").onclick = async (e) => {
   if (m === "sync") { location.hash = "#inicio"; runSync(); }
   if (m === "user") { S.editingUser = true; render(); }
   if (m === "export") exportBackup();
+  if (m === "sound") { setSound(!soundOn()); if (soundOn()) playSound("move"); toast(soundOn() ? "Sonido activado." : "Sonido desactivado."); renderSoundBtn(); }
   if (m === "import") $("file-import").click();
 };
 

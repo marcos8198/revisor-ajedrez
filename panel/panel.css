@@ -69,6 +69,7 @@ a { color: inherit; }
 .btn.soft { background: var(--soft); color: var(--accent); }
 .btn.soft:hover:not([disabled]) { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 .btn.small { padding: 6px 12px; font-size: 13.5px; }
+.btn.icon-only { padding: 6px 9px; }
 .btn.big { padding: 13px 28px; font-size: 16.5px; border-radius: 13px; }
 .btn.wide { width: 100%; }
 .link { color: var(--accent); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
@@ -548,3 +549,8 @@ select {
   .tile-value { font-size: 24px; }
   .menu { position: fixed; left: 12px; right: 12px; width: auto; top: 58px; }
 }
+
+/* Jugadas posibles al coger una pieza */
+.cm-chessboard .markers .marker.mk-sel { fill: #e8d77a; opacity: .55; }
+.cm-chessboard .markers .marker.mk-dot { fill: #000; opacity: .22; pointer-events: none; }
+.cm-chessboard .markers .marker.mk-cap { fill: none; stroke: #000; stroke-width: 3.5; opacity: .22; pointer-events: none; }
