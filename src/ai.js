@@ -89,3 +89,26 @@ Explícale al jugador esta jugada.`;
   }
   return text;
 }
+
+/**
+ * Responde a una pregunta del jugador usando SOLO los hechos ya calculados (líneas de Stockfish).
+ */
+export async function answerWithAI(question, facts, onText, onProgress) {
+  const s = await getSession(onProgress);
+  let session = s;
+  try { session = await s.clone(); } catch { /* sin clone */ }
+  const prompt = `Pregunta del jugador: «${question}»
+Hechos calculados por Stockfish (líneas de jugadas y material):
+${facts.map((f) => "- " + f).join("\n")}
+Responde a su pregunta en 3 o 4 frases claras, explicando la idea de la línea (por qué se gana o se pierde material).`;
+  let text = "";
+  try {
+    for await (const chunk of session.promptStreaming(prompt)) {
+      text = chunk.startsWith(text) ? chunk : text + chunk;
+      onText(text);
+    }
+  } finally {
+    if (session !== s) session.destroy?.();
+  }
+  return text;
+}

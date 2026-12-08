@@ -13,7 +13,8 @@ import { materialInfo } from "../src/material.js";
 import { checkUser, renderGameList } from "../src/gamelist.js";
 import { findGameById, gameLinkInfo } from "../src/chesscom.js";
 import { explainMove, claudePrompt, person } from "../src/explain.js";
-import { aiAvailability, explainWithAI, summarizeGameWithAI } from "../src/ai.js";
+import { aiAvailability, explainWithAI, summarizeGameWithAI, answerWithAI } from "../src/ai.js";
+import { answerQuestion, suggestions } from "../src/ask.js";
 import { buildReport, reportText } from "../src/report.js";
 import { speak, stopSpeaking, speechSupported, spanishVoices, onVoicesReady, voiceSettings, setVoiceSettings } from "../src/speech.js";
 
@@ -45,6 +46,9 @@ const state = {
   report: null,      // informe de la partida (src/report.js)
   reportSide: "w",   // bando del informe si no sabemos quién eres
   reportAI: null,    // resumen redactado por la IA de Chrome
+  ask: null,         // pregunta y respuesta de la jugada actual: { cur, q, answer, loading, error, ai, step }
+  sim: null,         // simulación de una línea en el tablero: { startFen, steps, k, timer, title }
+  trying: null,      // «probar una jugada»: { fen, color }
 };
 let engine = null;
 let myUser = "";       // tu usuario de chess.com
@@ -243,6 +247,8 @@ function closeReview() {
   state.token++; // cancela el análisis en curso
   stopSpeaking();
   exitRetry(false);
+  exitSim(false);
+  exitTry(false);
   $("review-view").hidden = true;
   $("report").hidden = true;
   $("input-view").hidden = false;
@@ -281,7 +287,10 @@ async function start(pgn, { user = "" } = {}) {
   $("who").hidden = !!user;
   if (!user) renderWhoBanner(game);
   exitRetry(false);
-  Object.assign(state, { game, pgn, evals: [], results: [], accuracy: { w: null, b: null }, cur: 0, ai: new Map(), report: null, reportAI: null });
+  exitSim(false);
+  exitTry(false);
+  $("ask-input").value = "";
+  Object.assign(state, { ask: null, game, pgn, evals: [], results: [], accuracy: { w: null, b: null }, cur: 0, ai: new Map(), report: null, reportAI: null });
   const token = ++state.token;
 
   $("input-view").hidden = true;
@@ -410,8 +419,12 @@ function createBoard() {
 
 function goTo(i, animate = true) {
   if (state.retry) exitRetry(false);
+  exitSim(false);
+  exitTry(false);
   const n = state.game.moves.length;
+  const prev = state.cur;
   state.cur = Math.max(0, Math.min(n, i));
+  if (state.cur !== prev) { state.ask = null; $("ask-input").value = ""; }
   renderPosition(animate);
   renderMoves();
   renderGraph();
@@ -489,6 +502,7 @@ function renderPosition(animate) {
   renderEvalBar(evals[cur]);
   renderComment();
   renderPlayers();
+  renderAsk();
 }
 
 function placeBadge(square, cat) {
@@ -629,8 +643,297 @@ async function copyForClaude(i) {
   }
 }
 
+// ---------- Preguntas sobre la jugada ----------
+const askCtx = () => ({
+  game: state.game, evals: state.evals, results: state.results, cur: state.cur, userSide: state.userSide,
+  evaluateFen: (fen) => evaluate(engine ??= new Engine(), fen, { depth: CONFIG.depth }),
+});
+const balChip = (b) => (b === 0 ? `<span class="bal zero">=</span>`
+  : `<span class="bal ${b > 0 ? "plus" : "minus"}" title="Material respecto al principio de la línea">${b > 0 ? "+" : "−"}${Math.abs(b)}</span>`);
+
+function renderAsk() {
+  const box = $("ask");
+  if (!state.game || $("review-view").hidden) { box.hidden = true; return; }
+  box.hidden = false;
+  const ready = !state.analyzing && !!state.evals[state.cur] && (state.cur === 0 || !!state.results[state.cur - 1]);
+  $("ask-send").disabled = !ready || !!state.ask?.loading;
+  $("ask-try").disabled = !ready || !!state.ask?.loading;
+  $("ask-input").placeholder = ready
+    ? "Ej.: ¿Por qué ganaba 4 puntos con Cxe5? · ¿Y si juego el caballo a g5? · ¿Qué amenaza mi rival?"
+    : "Podrás preguntar cuando termine el análisis…";
+  $("ask-try").textContent = state.trying ? "✕ Cancelar" : state.cur === 0 ? "♟ Probar una jugada en el tablero"
+    : `♟ Probar otra jugada en lugar de ${toEs(state.game.moves[state.cur - 1].san)}`;
+  if (state.trying) $("ask-try").disabled = false;
+  $("ask-sugg").innerHTML = ready && !state.trying
+    ? suggestions(askCtx()).map((q) => `<button class="chip-btn sugg" data-q="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join("") : "";
+  renderAskAnswer();
+}
+
+function renderAskAnswer() {
+  const out = $("ask-answer");
+  const a = state.ask;
+  if (state.trying) {
+    const who = state.trying.color === "w" ? "blancas" : "negras";
+    out.innerHTML = `<div class="ask-box try-hint">♟ <b>Mueve una pieza en el tablero</b> (juegan las ${who}). Te enseño qué habría pasado después, según Stockfish.</div>`;
+    return;
+  }
+  if (!a || a.cur !== state.cur) { out.innerHTML = ""; return; }
+  if (a.loading) { out.innerHTML = `<div class="ask-box"><div class="ask-q">«${escapeHtml(a.q)}»</div><div class="muted">Calculando con Stockfish…</div></div>`; return; }
+  if (a.error) { out.innerHTML = `<div class="ask-box"><div class="ask-q">«${escapeHtml(a.q)}»</div><div class="error">${escapeHtml(a.error)}</div></div>`; return; }
+  const r = a.answer;
+  const simK = state.sim?.source === a ? state.sim.k : -1;
+  let html = `<div class="ask-box"><div class="ask-q">«${escapeHtml(a.q)}»</div>`;
+  if (r.title) html += `<div class="ask-a-title">${escapeHtml(r.title)}</div>`;
+  const [first, ...rest] = r.paragraphs;
+  const intro = r.line?.steps.length ? r.paragraphs.filter((p) => !/^<b>Balance|^Al final|^Ojo|capturas?:|capturan:|^En cambio|^Comparada|^Lo mejor era/.test(p)) : r.paragraphs;
+  const after = r.paragraphs.filter((p) => !intro.includes(p));
+  html += intro.map((p) => `<p>${p}</p>`).join("");
+  if (r.line?.steps.length) {
+    html += `<ol class="ask-steps">${r.line.steps.map((s, k) => `
+      <li><button class="ask-step${simK === k + 1 ? " current" : ""}" data-step="${k + 1}">
+        <span class="lbl">${escapeHtml(s.label)}</span><span class="txt">${s.text}</span>${s.capture || k === r.line.steps.length - 1 ? balChip(s.bal) : "<span></span>"}</button></li>`).join("")}</ol>`;
+  }
+  html += after.map((p) => `<p>${p}</p>`).join("");
+  if (r.choices) html += `<div class="actions">${r.choices.map((c) => `<button class="chip-btn" data-q="${escapeHtml(c.q)}">${escapeHtml(c.text)}</button>`).join("")}</div>`;
+  if (r.notes.length) html += r.notes.map((n) => `<div class="ask-note">${n}</div>`).join("");
+  const actions = [];
+  if (r.line?.steps.length) actions.push(`<button class="chip-btn primary-chip" data-aact="sim">▶ Ver en el tablero</button>`);
+  if (r.facts.length && state.aiStatus !== "unavailable" && !a.ai) actions.push(`<button class="chip-btn" data-aact="ai">✨ Redactar con IA</button>`);
+  if (speechSupported() && r.facts.length) actions.push(`<button class="chip-btn" data-aact="listen">🔊 Escuchar</button>`);
+  actions.push(`<button class="chip-btn" data-aact="claude" title="Copia tu pregunta, la jugada y la partida para preguntar en claude.ai">Preguntar a Claude</button>`);
+  html += `<div class="actions">${actions.join("")}</div>`;
+  if (a.ai) html += `<div class="ai-text"><span class="ai-label">✨ IA DE CHROME</span>${escapeHtml(a.ai)}</div>`;
+  html += `</div>`;
+  out.innerHTML = html;
+}
+
+async function askQuestion(q) {
+  q = q.trim();
+  if (!q || !state.game) return;
+  exitSim(false);
+  exitTry(false);
+  const a = { cur: state.cur, q, loading: true };
+  state.ask = a;
+  renderAsk();
+  try {
+    a.answer = await answerQuestion(q, askCtx());
+  } catch (err) {
+    a.error = err.message || String(err);
+  }
+  a.loading = false;
+  if (state.ask !== a) return;
+  renderAsk();
+  if (a.answer) {
+    if (voiceSettings.enabled) speak(a.answer.facts.slice(0, 3).join(" "), { delay: 0 });
+  }
+}
+
+$("ask-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!$("ask-send").disabled) askQuestion($("ask-input").value);
+});
+$("ask-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("ask-form").requestSubmit(); }
+});
+$("ask").addEventListener("click", (e) => {
+  const qb = e.target.closest("button[data-q]");
+  if (qb && !qb.disabled) { $("ask-input").value = qb.dataset.q; askQuestion(qb.dataset.q); return; }
+  const st = e.target.closest("button[data-step]");
+  if (st) { startSim(state.ask, Number(st.dataset.step)); return; }
+  const b = e.target.closest("button[data-aact]");
+  if (!b || b.disabled) return;
+  const act = b.dataset.aact;
+  if (act === "sim") startSim(state.ask, 0, true);
+  if (act === "listen") speak(state.ask.answer.facts.join(" "), { delay: 0, force: true });
+  if (act === "ai") runAskAI(state.ask, b);
+  if (act === "claude") copyQuestionForClaude(state.ask);
+});
+$("ask-try").onclick = () => (state.trying ? exitTry(true) : startTry());
+
+async function runAskAI(a, btn) {
+  btn.disabled = true;
+  btn.textContent = state.aiStatus === "available" ? "✨ Pensando…" : "✨ Preparando la IA…";
+  const box = $("ask-answer").querySelector(".ask-box");
+  const out = document.createElement("div");
+  out.className = "ai-text";
+  out.innerHTML = `<span class="ai-label">✨ IA DE CHROME</span>…`;
+  box?.append(out);
+  try {
+    const text = await answerWithAI(a.q, a.answer.facts,
+      (t) => { out.innerHTML = `<span class="ai-label">✨ IA DE CHROME</span>${escapeHtml(t)}`; },
+      (p) => { btn.textContent = `✨ Descargando la IA… ${Math.round(p * 100)}%`; });
+    state.aiStatus = "available";
+    a.ai = text;
+    if (state.ask === a) renderAskAnswer();
+  } catch (err) {
+    out.innerHTML = `<span class="ai-label">✨ IA DE CHROME</span>No se ha podido usar la IA de Chrome (${escapeHtml(err.message || err)}).`;
+    btn.disabled = false;
+    btn.textContent = "✨ Redactar con IA";
+  }
+}
+
+async function copyQuestionForClaude(a) {
+  const i = state.cur > 0 ? state.cur - 1 : null;
+  const base = claudePrompt(state.game, i, state.evals, state.results, state.pgn, state.userSide);
+  const extra = a.answer?.facts.length ? `\nLo que me ha calculado Stockfish:\n${a.answer.facts.map((f) => "- " + f).join("\n")}\n` : "";
+  const text = base.replace("\nPartida (PGN):", `\nMI PREGUNTA CONCRETA: ${a.q}\n${extra}\nPartida (PGN):`);
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("Copiado. Se abre claude.ai: pega el texto y envíalo.");
+    setTimeout(() => window.open("https://claude.ai/new", "_blank"), 600);
+  } catch {
+    toast("No he podido copiar al portapapeles.");
+  }
+}
+
+// ---------- Probar una jugada en el tablero ----------
+function startTry() {
+  if (state.retry) exitRetry(false);
+  exitSim(false);
+  const i = state.cur - 1;
+  const fen = i >= 0 ? state.game.moves[i].fenBefore : state.game.startFen;
+  const color = fen.split(" ")[1];
+  state.trying = { fen, color };
+  board.disableMoveInput();
+  board.setPosition(fen, false);
+  board.removeArrows();
+  board.removeMarkers();
+  $("badges").innerHTML = "";
+  renderEvalBar(state.evals[Math.max(0, i)]);
+  board.enableMoveInput(onTryInput, color === "w" ? COLOR.white : COLOR.black);
+  renderAsk();
+  scrollBoardIntoView();
+}
+
+function exitTry(rerender = true) {
+  if (!state.trying) return;
+  state.trying = null;
+  board?.disableMoveInput();
+  if (rerender) renderPosition(false);
+}
+
+function onTryInput(event) {
+  const t = state.trying;
+  if (!t) return false;
+  if (event.type === INPUT_EVENT_TYPE.moveInputStarted) return true;
+  if (event.type === INPUT_EVENT_TYPE.validateMoveInput) {
+    const g = new Chess(t.fen);
+    let mv;
+    try { mv = g.move({ from: event.squareFrom, to: event.squareTo, promotion: "q" }); } catch { return false; }
+    setTimeout(() => {
+      const q = `¿Y si juego ${toEs(mv.san)}?`;
+      $("ask-input").value = q;
+      state.trying = null;
+      board.disableMoveInput();
+      askQuestion(q).then(() => {
+        if (state.ask?.q === q && state.ask.answer?.line?.steps.length) startSim(state.ask, 1);
+        else if (!state.sim && !state.trying) renderPosition(false);
+      });
+    }, 50);
+    return true;
+  }
+  return true;
+}
+
+// ---------- Simulación de una línea ----------
+function scrollBoardIntoView() {
+  const el = document.querySelector(".board-col");
+  const r = el.getBoundingClientRect();
+  if (r.top < 0 || r.top > innerHeight * 0.5) el.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function startSim(a, k = 0, autoplay = false) {
+  const line = a?.answer?.line;
+  if (!line?.steps.length) return;
+  if (state.retry) exitRetry(false);
+  exitTry(false);
+  exitSim(false);
+  state.sim = { source: a, startFen: line.startFen, steps: line.steps, k: -1, timer: null, title: a.answer.title };
+  board.disableMoveInput();
+  $("sim-bar").hidden = false;
+  document.querySelector(".controls").hidden = true;
+  $("sim-title").textContent = a.answer.title || "";
+  simShow(k, false);
+  scrollBoardIntoView();
+  if (autoplay) simPlay(true);
+}
+
+function exitSim(rerender = true) {
+  if (!state.sim) return;
+  clearInterval(state.sim.timer);
+  state.sim = null;
+  $("sim-bar").hidden = true;
+  document.querySelector(".controls").hidden = false;
+  if (rerender) { renderPosition(false); }
+  else renderAskAnswer();
+}
+
+function simShow(k, animate = true) {
+  const s = state.sim;
+  if (!s) return;
+  k = Math.max(0, Math.min(s.steps.length, k));
+  const step = s.steps[k - 1];
+  const fen = step ? step.after : s.startFen;
+  board.setPosition(fen, animate && Math.abs(k - s.k) === 1);
+  s.k = k;
+  board.removeArrows();
+  board.removeMarkers();
+  $("badges").innerHTML = "";
+  if (step) {
+    board.addMarker(MK.pending.from, step.from);
+    board.addMarker(MK.pending.to, step.to);
+    board.addArrow(step.color === s.steps[0].color ? ARROW_BEST : ARROW_THREAT, step.from, step.to);
+  }
+  $("sim-caption").innerHTML = step
+    ? `<div class="sim-step"><b>${escapeHtml(step.label)}</b> <span class="muted">(${k}/${s.steps.length})</span> ${balChip(step.bal)}</div><div>${step.text}</div>`
+    : `<div class="sim-step"><b>Posición de partida</b> <span class="muted">(0/${s.steps.length})</span></div><div>Pulsa <b>▶</b> para ver la primera jugada de la línea.</div>`;
+  if (k === s.steps.length && step) {
+    const last = s.steps.at(-1).bal;
+    $("sim-caption").innerHTML += `<div class="sim-end">Fin de la línea · material ${last === 0 ? "igualado" : `${last > 0 ? "+" : "−"}${Math.abs(last)} para ${person(state.userSide || s.steps[0].color, state.userSide).obj}`}</div>`;
+  }
+  $("sim-play").textContent = s.timer ? "⏸ Pausa" : k >= s.steps.length ? "↺ Repetir" : "▶ Reproducir";
+  if (step && voiceSettings.enabled) speak(`${step.label}. ${step.text}`, { delay: 0 });
+  // Marca el paso en la lista de la respuesta.
+  document.querySelectorAll("#ask-answer .ask-step").forEach((b) => b.classList.toggle("current", Number(b.dataset.step) === k));
+}
+
+function simPlay(on) {
+  const s = state.sim;
+  if (!s) return;
+  clearInterval(s.timer);
+  s.timer = null;
+  if (on) {
+    if (s.k >= s.steps.length) simShow(0, false);
+    const tick = () => {
+      if (state.sim !== s) return;
+      if (s.k >= s.steps.length) { clearInterval(s.timer); s.timer = null; simShow(s.k, false); return; }
+      simShow(s.k + 1);
+    };
+    s.timer = setInterval(tick, voiceSettings.enabled ? 4200 : 2200);
+    tick();
+  } else simShow(s.k, false);
+}
+
+function simAction(act) {
+  const s = state.sim;
+  if (!s) return;
+  if (act === "close") return exitSim(true);
+  if (act === "play") return simPlay(!s.timer);
+  simPlay(false);
+  if (act === "start") simShow(0, false);
+  if (act === "prev") simShow(s.k - 1);
+  if (act === "next") simShow(s.k + 1);
+  if (act === "end") simShow(s.steps.length, false);
+}
+$("sim-bar").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-sim]");
+  if (b) simAction(b.dataset.sim);
+});
+
 // ---------- Reintentar ----------
 function enterRetry(i) {
+  exitSim(false);
+  exitTry(false);
   const m = state.game.moves[i];
   state.cur = i + 1;
   state.retry = { i, fen: m.fenBefore, color: m.color, tries: 0, solved: false, msg: null, busy: false };
@@ -901,7 +1204,10 @@ function nav(action) {
   if (action === "flip") {
     state.orientation = state.orientation === "w" ? "b" : "w";
     board.setOrientation(state.orientation === "w" ? COLOR.white : COLOR.black).then(() => {
-      if (state.retry) enterRetry(state.retry.i); else renderPosition(false);
+      if (state.retry) enterRetry(state.retry.i);
+      else if (state.sim) simShow(state.sim.k, false);
+      else if (state.trying) startTry();
+      else renderPosition(false);
     });
     renderPlayers();
   }
@@ -913,6 +1219,13 @@ document.querySelector(".controls").addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => {
   if (["TEXTAREA", "INPUT"].includes(e.target.tagName)) return;
   if (e.key === "v" || e.key === "V") { e.preventDefault(); toggleVoice(); return; }
+  if (state.sim) {
+    const sm = { ArrowLeft: "prev", ArrowRight: "next", Home: "start", End: "end", " ": "play", Escape: "close" };
+    if (sm[e.key]) { e.preventDefault(); simAction(sm[e.key]); }
+    if (e.key === "f" || e.key === "F") nav("flip");
+    return;
+  }
+  if (state.trying && e.key === "Escape") { exitTry(true); return; }
   const map = { ArrowLeft: "prev", ArrowRight: "next", Home: "start", End: "end", f: "flip", F: "flip" };
   if (map[e.key]) { e.preventDefault(); nav(map[e.key]); }
 });

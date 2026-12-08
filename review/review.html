@@ -86,6 +86,22 @@
         <button data-nav="end" title="Final (Fin)">⏭</button>
         <button data-nav="flip" title="Girar tablero (F)">⇅</button>
       </nav>
+      <!-- Simulación de una línea (se ve en lugar de los controles) -->
+      <div class="sim-bar" id="sim-bar" hidden>
+        <div class="sim-head">
+          <span class="sim-tag">Simulación</span>
+          <span class="sim-title" id="sim-title"></span>
+          <button class="sim-close" data-sim="close" title="Volver a la partida (Esc)">✕ Salir</button>
+        </div>
+        <div class="sim-caption" id="sim-caption"></div>
+        <div class="sim-controls">
+          <button data-sim="start" title="Al principio de la línea">⏮</button>
+          <button data-sim="prev" title="Jugada anterior (←)">◀</button>
+          <button data-sim="play" id="sim-play" class="sim-play" title="Reproducir (espacio)">▶ Reproducir</button>
+          <button data-sim="next" title="Jugada siguiente (→)">▶</button>
+          <button data-sim="end" title="Al final de la línea">⏭</button>
+        </div>
+      </div>
     </div>
 
     <aside class="panel">
@@ -95,6 +111,21 @@
       </div>
 
       <div class="card comment" id="comment"></div>
+
+      <!-- Preguntas sobre la jugada -->
+      <div class="card ask" id="ask" hidden>
+        <div class="ask-title">💬 Pregúntame sobre esta jugada</div>
+        <div class="ask-sugg" id="ask-sugg"></div>
+        <form id="ask-form" class="ask-form" autocomplete="off">
+          <textarea id="ask-input" rows="2" spellcheck="true"
+            placeholder="Ej.: ¿Por qué ganaba 4 puntos con Cxe5? · ¿Y si juego el caballo a g5? · ¿Qué amenaza mi rival?"></textarea>
+          <div class="ask-row">
+            <button type="button" class="chip-btn" id="ask-try" title="Mueve una pieza en el tablero y te enseño qué habría pasado">♟ Probar una jugada en el tablero</button>
+            <button class="primary ask-send" id="ask-send">Preguntar</button>
+          </div>
+        </form>
+        <div id="ask-answer"></div>
+      </div>
 
       <div class="card moments" id="moments" hidden></div>
 
