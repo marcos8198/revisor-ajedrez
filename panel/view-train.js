@@ -197,7 +197,7 @@ function renderSession(v, ctx) {
     position: p.fen,
     orientation: turnOf(p.fen) === "w" ? COLOR.white : COLOR.black,
     assetsUrl: "../lib/cm-chessboard/assets/",
-    style: { cssClass: "revisor", borderType: BORDER_TYPE.none, showCoordinates: true, pieces: { file: "pieces/staunty.svg" }, animationDuration: 200 },
+    style: { cssClass: "revisor", borderType: BORDER_TYPE.none, showCoordinates: true, pieces: { file: "pieces/staunty.svg" }, animationDuration: 260 },
     extensions: [{ class: Arrows }, { class: Markers, props: { autoMarkers: null } }],
   });
   v.onclick = (e) => {
@@ -342,6 +342,7 @@ function onInput(event) {
     const promo = exp.slice(0, 4) === event.squareFrom + event.squareTo && exp[4] ? exp[4] : "q";
     let mv;
     try { mv = g.move({ from: event.squareFrom, to: event.squareTo, promotion: promo }); } catch { return false; }
+    if (/[kqep]/.test(mv.flags)) event.fenAfter = g.fen();
     attempt(mv, g);
     return true;
   }

@@ -464,7 +464,7 @@ function createBoard() {
       borderType: BORDER_TYPE.none,
       showCoordinates: true,
       pieces: { file: "pieces/staunty.svg" },
-      animationDuration: 160,
+      animationDuration: 220,
     },
     extensions: [{ class: Arrows }, { class: Markers, props: { autoMarkers: null } }],
   });
@@ -874,6 +874,7 @@ function onTryInput(event) {
     const g = new Chess(t.fen);
     let mv;
     try { mv = g.move({ from: event.squareFrom, to: event.squareTo, promotion: "q" }); } catch { return false; }
+    if (/[kqep]/.test(mv.flags)) event.fenAfter = g.fen();
     moveSound(mv);
     setTimeout(() => {
       const q = `¿Y si juego ${toEs(mv.san)}?`;
@@ -1024,6 +1025,7 @@ function onRetryInput(event) {
     const g = new Chess(r.fen);
     let mv;
     try { mv = g.move({ from: event.squareFrom, to: event.squareTo, promotion: "q" }); } catch { return false; }
+    if (/[kqep]/.test(mv.flags)) event.fenAfter = g.fen();
     moveSound(mv);
     checkRetry(mv, g.fen());
     return true;

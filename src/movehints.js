@@ -42,8 +42,19 @@ export function withMoveHints(handler, getFen) {
       else clearMoveHints(board);
       return ok;
     }
-    if (event.type === INPUT_EVENT_TYPE.validateMoveInput
-      || event.type === INPUT_EVENT_TYPE.moveInputCanceled
+    if (event.type === INPUT_EVENT_TYPE.validateMoveInput) {
+      clearMoveHints(board);
+      const ok = handler(event);
+      // Enroque, captura al paso y coronación: el tablero solo mueve la pieza que
+      // arrastraste. Justo después (en la misma cola de animaciones) completa el resto
+      // —la torre, el peón capturado, la pieza coronada— con una animación suave.
+      if (ok && event.fenAfter) {
+        const fenAfter = event.fenAfter;
+        Promise.resolve().then(() => { if (board.state) board.setPosition(fenAfter, true); });
+      }
+      return ok;
+    }
+    if (event.type === INPUT_EVENT_TYPE.moveInputCanceled
       || event.type === INPUT_EVENT_TYPE.moveInputFinished) {
       clearMoveHints(board);
     }
