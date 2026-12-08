@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mi ajedrez · Revisor de ajedrez</title>
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" href="../icons/icon-192.png">
+  <link rel="apple-touch-icon" href="../icons/icon-192.png">
+  <meta name="theme-color" content="#3f7a55">
+  <link rel="stylesheet" href="../lib/cm-chessboard/assets/chessboard.css">
+  <link rel="stylesheet" href="../lib/cm-chessboard/assets/extensions/arrows/arrows.css">
+  <link rel="stylesheet" href="../lib/cm-chessboard/assets/extensions/markers/markers.css">
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header class="ph">
+    <div class="ph-inner">
+      <a class="brand" href="#inicio" aria-label="Inicio"><span class="logo">♞</span><span class="brand-name">Revisor de ajedrez</span></a>
+      <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
+      <div class="ph-right">
+        <a class="activity" id="activity" href="#inicio" hidden></a>
+        <div class="menu-wrap">
+          <button id="btn-menu" class="user-chip" aria-haspopup="true" aria-expanded="false" hidden></button>
+          <div id="menu" class="menu" role="menu" hidden></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="view" class="view" tabindex="-1"></main>
+
+  <input type="file" id="file-import" accept="application/json,.json" hidden>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script type="module" src="panel.js"></script>
+</body>
+</html>

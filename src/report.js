@@ -70,7 +70,7 @@ function rating(acc) {
 }
 
 // ---------- Tipos de error ----------
-const THEMES = {
+export const THEMES = {
   hanging: {
     title: "Piezas sin defensa y material regalado",
     tip: "Antes de soltar la pieza haz un «chequeo de seguridad»: ¿qué piezas mías quedan atacadas o sin defender después de esta jugada? ¿Puede mi rival capturar algo, dar jaque o hacer un doble ataque?",
@@ -98,7 +98,7 @@ const THEMES = {
 };
 
 /** Tipos de error de una jugada mala (puede tener varios). */
-function badMoveThemes(game, i, evals, results) {
+export function badMoveThemes(game, i, evals, results) {
   const m = game.moves[i], before = evals[i], after = evals[i + 1];
   const sign = m.color === "w" ? 1 : -1;
   const myMateBefore = before.mate != null && sign * before.mate > 0;
@@ -133,7 +133,7 @@ function winsMaterial(game, i, evals) {
 }
 
 // ---------- Resultado ----------
-function outcomeFor(headers, c) {
+export function outcomeFor(headers, c) {
   const r = headers.Result;
   if (r === "1-0") return c === "w" ? "win" : "loss";
   if (r === "0-1") return c === "b" ? "win" : "loss";
@@ -164,7 +164,7 @@ function fmtTime(s) {
 }
 
 /** Segundos que gastó quien movió en cada jugada (o null si no hay relojes). */
-function timeSpent(game) {
+export function timeSpent(game) {
   const tc = game.timeControl;
   if (!tc || game.moves.some((m) => m.clock == null)) return null;
   const last = { w: tc.base, b: tc.base };

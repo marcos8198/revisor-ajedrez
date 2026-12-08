@@ -16,6 +16,9 @@ import { explainMove, claudePrompt, person } from "../src/explain.js";
 import { aiAvailability, explainWithAI, summarizeGameWithAI, answerWithAI } from "../src/ai.js";
 import { answerQuestion, suggestions } from "../src/ask.js";
 import { buildReport, reportText } from "../src/report.js";
+import { get as dbGet } from "../src/db.js";
+import { storeAnalysis } from "../src/batch.js";
+import { SUMMARY_VERSION } from "../src/insights.js";
 import { speak, stopSpeaking, speechSupported, spanishVoices, onVoicesReady, voiceSettings, setVoiceSettings } from "../src/speech.js";
 
 const $ = (id) => document.getElementById(id);
@@ -52,6 +55,11 @@ const state = {
 };
 let engine = null;
 let myUser = "";       // tu usuario de chess.com
+let currentId = null;  // ID de chess.com de la partida abierta (para guardarla en tu historial)
+let pendingPly = null; // jugada a mostrar al abrir (?ply=N, desde el panel)
+const params = new URLSearchParams(location.search);
+const FROM_PANEL = params.get("from") === "panel";
+if (FROM_PANEL) $("btn-new").textContent = "← Mi panel";
 let board = null;
 
 aiAvailability().then((a) => { state.aiStatus = a; if (state.game) renderComment(); });
@@ -152,10 +160,13 @@ function showInputError(text) {
 // Partida enviada desde el popup o el botón de chess.com (?id=...), o compartida
 // con la app desde Android (?title=…&text=…&url=…, ver manifest.webmanifest).
 (async () => {
-  const q = new URLSearchParams(location.search);
+  const q = params;
   const id = q.get("id");
   if (id) {
     const g = await loadGame(id);
+    currentId = id;
+    pendingPly = Number(q.get("ply")) || null;
+    if (FROM_PANEL) history.replaceState({ review: true, fromPanel: true }, "", location.href);
     if (g) start(g.pgn, { user: g.user });
     else showInputError("No he encontrado esa partida. Elígela en «Tus partidas».");
     return;
@@ -164,6 +175,7 @@ function showInputError(text) {
   if (!shared) return;
   history.replaceState(null, "", location.pathname);
   await openShared(shared);
+  if (FROM_PANEL) $("btn-new").hidden = true;
 })();
 
 /** Abre un enlace de chess.com o un PGN (compartido o pegado). */
@@ -191,6 +203,7 @@ async function openShared(text) {
 
 /** Abre la revisión de una partida guardada, con entrada en el historial (botón «atrás»). */
 function openGame(game) {
+  currentId = game.id;
   history.pushState({ review: true }, "", `?id=${encodeURIComponent(game.id)}`);
   start(game.pgn, { user: game.user });
 }
@@ -255,6 +268,8 @@ function closeReview() {
   $("btn-new").hidden = true;
 }
 $("btn-new").onclick = () => {
+  // Abierta desde el panel: «atrás» vuelve al panel.
+  if (history.state?.fromPanel) return document.referrer.includes("/panel/") ? history.back() : location.assign("../panel/panel.html#partidas");
   if (history.state?.review) return history.back(); // el popstate cierra la revisión
   closeReview();
   history.replaceState(null, "", location.pathname);
@@ -311,10 +326,13 @@ async function start(pgn, { user = "" } = {}) {
     state.analyzing = false;
     recompute();
     renderAll();
+    jumpToPending();
+    recordHistory();
     return;
   }
 
   renderAll();
+  jumpToPending();
   engine ??= new Engine();
   state.analyzing = true;
   renderProgress();
@@ -337,6 +355,30 @@ async function start(pgn, { user = "" } = {}) {
   recompute();
   renderAll();
   saveAnalysis(key, evals).catch(() => {});
+  recordHistory();
+}
+
+/** Abre la partida en la jugada pedida (?ply=N). */
+function jumpToPending() {
+  if (!pendingPly || !state.game) return;
+  const n = Math.min(pendingPly, state.game.moves.length);
+  pendingPly = null;
+  goTo(n, false);
+}
+
+/** Si la partida está en tu historial (panel), guarda también su resumen para las estadísticas. */
+async function recordHistory() {
+  const id = currentId;
+  if (!id || state.analyzing || !state.game) return;
+  try {
+    const rec = await dbGet("games", id);
+    if (!rec || state.evals.length !== state.game.moves.length + 1) return;
+    const old = await dbGet("analyses", id);
+    if (old && !old.failed && old.v === SUMMARY_VERSION && (old.depth || 0) >= CONFIG.depth) return;
+    await storeAnalysis(rec, state.game, state.evals, state.results, CONFIG.depth);
+  } catch (err) {
+    console.warn("No se pudo guardar el análisis en el historial", err);
+  }
 }
 
 /** Color con el que juega `user` en la partida ("w", "b") o null si no juega. */
@@ -1387,6 +1429,7 @@ async function copyReportForClaude() {
 }
 
 // App instalable (PWA): funciona sin conexión gracias al service worker.
-if (!isExtension && "serviceWorker" in navigator && location.protocol !== "file:") {
+// (En localhost no se registra, para ver siempre la última versión mientras se desarrolla.)
+if (!isExtension && "serviceWorker" in navigator && location.protocol !== "file:" && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
   navigator.serviceWorker.register("../sw.js").catch(() => {});
 }

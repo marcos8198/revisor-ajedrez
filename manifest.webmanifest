@@ -4,7 +4,7 @@
   "description": "Revisión gratuita y local de tus partidas de chess.com con Stockfish.",
   "lang": "es",
   "id": "./",
-  "start_url": "./review/review.html",
+  "start_url": "./panel/panel.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

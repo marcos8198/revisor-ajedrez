@@ -64,6 +64,20 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: none;
 .primary:hover { filter: brightness(1.08); }
 .primary:active, .ghost:active { transform: translateY(1px); }
 .ghost { background: transparent; border-color: var(--line); }
+.topbar:has(#btn-new:not([hidden])) #btn-panel { display: none; }
+a.ghost { text-decoration: none; color: inherit; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+
+/* Acceso al panel desde la pantalla de partidas */
+.panel-promo {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 16px 20px; text-decoration: none; color: inherit;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, var(--card)), var(--card) 70%);
+  transition: transform .15s, box-shadow .15s;
+}
+.panel-promo:hover { transform: translateY(-1px); box-shadow: 0 10px 28px rgba(0,0,0,.08); }
+.pp-ico { font-size: 26px; }
+.pp-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.pp-text b { font-size: 16px; }
+.pp-go { font-size: 24px; color: var(--accent); }
 .ghost:hover { background: var(--hover); }
 
 .card {

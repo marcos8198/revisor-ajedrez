@@ -3,7 +3,7 @@
 // así que una versión nueva se ve la siguiente vez que abres la app.
 // Las peticiones a chess.com no pasan por la caché.
 
-const CACHE = "revisor-v2";
+const CACHE = "revisor-v3";
 const CORE = [
   "./",
   "./index.html",
@@ -13,8 +13,25 @@ const CORE = [
   "./review/review.html",
   "./review/review.css",
   "./review/review.js",
+  "./panel/panel.html",
+  "./panel/panel.css",
+  "./panel/panel.js",
+  "./panel/icons.js",
+  "./panel/ui.js",
+  "./panel/view-stats.js",
+  "./panel/view-diagnosis.js",
+  "./panel/view-train.js",
   "./src/ai.js",
   "./src/ask.js",
+  "./src/batch.js",
+  "./src/charts.js",
+  "./src/db.js",
+  "./src/diagnosis.js",
+  "./src/insights.js",
+  "./src/openingnames.js",
+  "./src/stats.js",
+  "./src/sync.js",
+  "./src/training.js",
   "./src/chesscom.js",
   "./src/classify.js",
   "./src/config.js",
