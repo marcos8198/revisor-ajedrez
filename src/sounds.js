@@ -17,49 +17,66 @@ function audio() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     ctx = new AC();
-    // Ruido blanco reutilizable para el "toc" de madera.
-    noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.12), ctx.sampleRate);
+    // Impulso corto (ruido que se apaga en ~6 ms): es el "golpe" que excita la madera.
+    const len = Math.floor(ctx.sampleRate * 0.02);
+    noise = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = noise.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const tau = ctx.sampleRate * 0.0015;
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / tau);
   }
   if (ctx.state === "suspended") ctx.resume().catch(() => {});
   return ctx;
 }
 
-/** Golpe de pieza: ruido filtrado + un tono grave corto. */
-function knock(t, { freq = 1800, body = 190, gain = 0.5, len = 0.07 } = {}) {
+/**
+ * "Toc" de pieza de madera sobre el tablero: el impulso pasa por unos filtros
+ * resonantes (los modos de vibración de la madera) y un golpe grave del tablero.
+ * pitch sube o baja el tono; bright añade algo de chasquido (capturas).
+ */
+function tock(t, { pitch = 1, gain = 0.5, bright = 0 } = {}) {
+  const out = ctx.createGain();
+  out.gain.value = gain;
+  const soften = ctx.createBiquadFilter();
+  soften.type = "lowpass";
+  soften.frequency.value = 3200 + bright * 2500;
+  soften.Q.value = 0.5;
+  out.connect(soften).connect(ctx.destination);
+
   const src = ctx.createBufferSource();
   src.buffer = noise;
-  const bp = ctx.createBiquadFilter();
-  bp.type = "bandpass";
-  bp.frequency.value = freq;
-  bp.Q.value = 1.4;
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(gain, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + len);
-  src.connect(bp).connect(g).connect(ctx.destination);
+  const modes = [[620, 9, 1], [1180, 11, 0.45 + bright * 0.3], [2050, 13, 0.18 + bright * 0.35]];
+  for (const [f, q, a] of modes) {
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = f * pitch;
+    bp.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.value = a * 3.2;
+    src.connect(bp).connect(g).connect(out);
+  }
   src.start(t);
-  src.stop(t + len + 0.02);
 
+  // Golpe grave y corto: el tablero.
   const o = ctx.createOscillator();
   o.type = "sine";
-  o.frequency.setValueAtTime(body, t);
-  o.frequency.exponentialRampToValueAtTime(body * 0.6, t + len);
+  o.frequency.setValueAtTime(210 * pitch, t);
+  o.frequency.exponentialRampToValueAtTime(120 * pitch, t + 0.05);
   const og = ctx.createGain();
-  og.gain.setValueAtTime(gain * 0.9, t);
-  og.gain.exponentialRampToValueAtTime(0.001, t + len + 0.03);
-  o.connect(og).connect(ctx.destination);
+  og.gain.setValueAtTime(0.0001, t);
+  og.gain.exponentialRampToValueAtTime(0.2, t + 0.003);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+  o.connect(og).connect(out);
   o.start(t);
-  o.stop(t + len + 0.05);
+  o.stop(t + 0.08);
 }
 
-function tone(t, freq, len, gain = 0.12, type = "sine") {
+function tone(t, freq, len, gain = 0.06) {
   const o = ctx.createOscillator();
-  o.type = type;
+  o.type = "sine";
   o.frequency.value = freq;
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(gain, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.015);
   g.gain.exponentialRampToValueAtTime(0.0001, t + len);
   o.connect(g).connect(ctx.destination);
   o.start(t);
@@ -67,12 +84,12 @@ function tone(t, freq, len, gain = 0.12, type = "sine") {
 }
 
 const SOUNDS = {
-  move: (t) => knock(t),
-  capture: (t) => { knock(t, { freq: 1200, body: 150, gain: 0.7, len: 0.09 }); knock(t + 0.045, { freq: 2200, body: 230, gain: 0.35, len: 0.05 }); },
-  castle: (t) => { knock(t); knock(t + 0.11, { freq: 2000, body: 210, gain: 0.4 }); },
-  check: (t) => { knock(t, { gain: 0.55 }); tone(t + 0.03, 988, 0.22, 0.09, "triangle"); },
-  correct: (t) => { tone(t, 784, 0.16, 0.1); tone(t + 0.11, 1175, 0.3, 0.1); },
-  wrong: (t) => { tone(t, 330, 0.14, 0.1, "triangle"); tone(t + 0.1, 247, 0.24, 0.1, "triangle"); },
+  move: (t) => tock(t),
+  capture: (t) => { tock(t, { pitch: 1.12, gain: 0.55, bright: 1 }); tock(t + 0.028, { pitch: 0.92, gain: 0.3 }); },
+  castle: (t) => { tock(t, { gain: 0.45 }); tock(t + 0.13, { pitch: 1.06, gain: 0.4 }); },
+  check: (t) => { tock(t, { pitch: 1.05, gain: 0.5, bright: 0.5 }); tone(t + 0.02, 1046, 0.18, 0.035); },
+  correct: (t) => { tone(t, 784, 0.18); tone(t + 0.12, 1175, 0.32); },
+  wrong: (t) => { tone(t, 392, 0.16, 0.05); tone(t + 0.12, 311, 0.26, 0.05); },
 };
 
 export function playSound(name) {

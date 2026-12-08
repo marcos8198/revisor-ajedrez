@@ -14,6 +14,7 @@ import {
 } from "../src/training.js";
 import { withMoveHints } from "../src/movehints.js";
 import { moveSound, playSound, soundOn, setSound } from "../src/sounds.js";
+import { explainPuzzle } from "../src/puzzleexplain.js";
 import { ico } from "./icons.js";
 import { $, esc, nf, pct, plural, shortDate, toast } from "./ui.js";
 
@@ -185,6 +186,7 @@ function renderSession(v, ctx) {
         <h2 class="tr-prompt" id="tr-prompt"></h2>
         <p class="tr-context" id="tr-context"></p>
         <div class="tr-msg" id="tr-msg" hidden></div>
+        <div class="tr-explain" id="tr-explain" hidden></div>
         <div class="tr-line" id="tr-line" hidden></div>
         <div class="tr-actions" id="tr-actions"></div>
       </aside>
@@ -254,10 +256,12 @@ function loadPuzzle() {
   $("tr-context").innerHTML = context;
   setMsg(null);
   $("tr-line").hidden = true;
+  $("tr-explain").hidden = true;
   // Ejercicio ya respondido (al volver a la pestaña): no se puntúa dos veces.
   if (T.results[T.k]) {
     T.cur.solved = true;
     setMsg({ cls: T.results[T.k].ok ? "ok" : "", html: T.results[T.k].ok ? "Ya lo resolviste a la primera." : "Ya hiciste este ejercicio." });
+    renderExplanation(T.cur.p);
   }
   renderActions();
 }
@@ -485,6 +489,7 @@ async function complete(html, solvedByUser = true) {
   T.results[T.k] = { ok, topic: c.topic, id: c.p.id };
   renderDots();
   renderActions();
+  renderExplanation(c.p);
   // Guarda el progreso de repaso.
   const { _topic, ...clean } = c.p;
   grade(clean, ok);
@@ -493,6 +498,24 @@ async function complete(html, solvedByUser = true) {
     await put("puzzles", clean);
     await logAttempt(ctxRef.S.u, { topic: c.topic, ok, id: clean.id });
   } catch (err) { console.warn(err); }
+}
+
+/** Explicación breve de por qué la solución es la mejor jugada. */
+function renderExplanation(p) {
+  const el = $("tr-explain");
+  if (!el) return;
+  let ex;
+  try { ex = explainPuzzle(p); } catch (err) { console.warn(err); ex = null; }
+  if (!ex?.points.length) { el.hidden = true; return; }
+  const first = new Chess(p.fen);
+  let best = "";
+  try { const u = p.solution[0]; best = toEs(first.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || "q" }).san); } catch { /* sin jugada */ }
+  const move = best ? `<b>${esc(best)}</b>` : "esta jugada";
+  const title = p.source === "book" ? `¿Por qué jugar ${move}?` : `¿Por qué ${move} es la mejor?`;
+  el.innerHTML = `<h3>${ico("bulb")} <span>${title}</span></h3>
+    <ul>${ex.points.map((t) => `<li>${t}</li>`).join("")}</ul>
+    ${ex.line ? `<p class="tr-explain-line"><span class="muted">Línea:</span> ${esc(ex.line)}</p>` : ""}`;
+  el.hidden = false;
 }
 
 function playIdea() {
